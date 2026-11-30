@@ -14,6 +14,11 @@
 # ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
 # OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 #
+# Where any part of this software is not protected by copyright, the
+# author claims no rights in it, and anyone may use, copy, modify and
+# distribute it for any purpose without restriction. The disclaimer
+# above applies to it too.
+#
 # Runs proton-firesafe through simulated weeks and months, with the stand-ins
 # in tests/stubs for proton-drive, caffeinate, diskutil, msmtp and df.
 # Prints TAP; exits non-zero if any test fails.
