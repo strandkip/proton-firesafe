@@ -449,10 +449,15 @@ check "leaves a running takeout alone" [ "$(takeouts_on Firesafe-A)" -eq 0 ]
 check "and says so in the log" log_says "is still going"
 check "and leaves its lock alone" [ "$(cat "$work/state/lock")" = $$ ]
 echo 999999 >"$work/state/lock"
+echo 999998 >"$work/state/lock.999998"
+echo $$ >"$work/state/lock.$$"
 day 0
 check "breaks a stale lock" [ "$(takeouts_on Firesafe-A)" -eq 1 ]
+check "clears a pid file left by a run that has gone" [ ! -e "$work/state/lock.999998" ]
+check "but not one whose run is still going" [ -e "$work/state/lock.$$" ]
+rm -f "$work/state/lock.$$"
 check "and removes the lock afterwards" [ ! -e "$work/state/lock" ]
-check "and leaves no pid file behind" [ -z "$(find "$work/state" -name 'lock.*' -print)" ]
+check "and leaves no pid file of its own behind" [ -z "$(find "$work/state" -name 'lock.*' -print)" ]
 
 fresh "locks from 0.5.1"
 new_disk Firesafe-A

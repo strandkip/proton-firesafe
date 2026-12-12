@@ -326,6 +326,7 @@ lock() {
     # and take the lock for stale.)
     _mine="$STATE/lock.$$"
     trap 'rm -f "$_mine"' EXIT
+    trap 'exit 1' HUP INT TERM
     echo $$ >"$_mine"
     # A directory is a lock from 0.5.1 or before; ln would put a link in it.
     if [ -d "$lockfile" ] || ! ln "$_mine" "$lockfile" 2>/dev/null; then
@@ -348,6 +349,14 @@ lock() {
     fi
     rm -f "$_mine"
     trap 'rm -f "$lockfile" "$running"' EXIT
+    # A run killed before it could remove its own pid file leaves one;
+    # clear those whose run has gone.
+    for _f in "$STATE"/lock.*
+    do
+        [ -f "$_f" ] || continue
+        _pid=${_f##*/lock.}
+        kill -0 "$_pid" 2>/dev/null || rm -f "$_f"
+    done
     trap 'exit 1' HUP INT TERM
 }
 
