@@ -123,16 +123,17 @@ plug() { mv "$STUB_SHELF/$1" "$V/"; }
 unplug() { mv "$V/$1" "$STUB_SHELF/"; }
 where() { if [ -d "$V/$1" ]; then echo "$V/$1"; else echo "$STUB_SHELF/$1"; fi; }
 
-# Complete takeouts on a disk, wherever it is.
+# Complete takeouts on a disk, wherever it is. "! -name . -prune" keeps
+# find to the top directory, as -maxdepth 1 would, which POSIX lacks.
 takeouts_on() {
-    find "$(where "$1")" -maxdepth 1 -type d -name 'takeout-*' ! -name '*.partial' |
+    find "$(where "$1")/." ! -name . -prune -type d -name 'takeout-*' ! -name '*.partial' |
         wc -l | tr -d ' '
 }
 partials_on() {
-    find "$(where "$1")" -maxdepth 1 -name '*.partial' | wc -l | tr -d ' '
+    find "$(where "$1")/." ! -name . -prune -name '*.partial' | wc -l | tr -d ' '
 }
 newest_on() {
-    find "$(where "$1")" -maxdepth 1 -type d -name 'takeout-*' ! -name '*.partial' |
+    find "$(where "$1")/." ! -name . -prune -type d -name 'takeout-*' ! -name '*.partial' |
         sort | tail -n 1 | sed 's|.*/||'
 }
 stamp_of_day() { date -u -d "@$((BASE + $1 * DAY))" '+takeout-%Y%m%d-%H%M%S' 2>/dev/null ||
