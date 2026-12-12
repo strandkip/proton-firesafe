@@ -442,15 +442,29 @@ check "and does not suggest Firesafe-A is locked" mail_lacks "Firesafe-A is atta
 fresh "overlapping runs"
 new_disk Firesafe-A
 plug Firesafe-A
+mkdir -p "$work/state"
+echo $$ >"$work/state/lock"
+day 0 2>/dev/null
+check "leaves a running takeout alone" [ "$(takeouts_on Firesafe-A)" -eq 0 ]
+check "and says so in the log" log_says "is still going"
+check "and leaves its lock alone" [ "$(cat "$work/state/lock")" = $$ ]
+echo 999999 >"$work/state/lock"
+day 0
+check "breaks a stale lock" [ "$(takeouts_on Firesafe-A)" -eq 1 ]
+check "and removes the lock afterwards" [ ! -e "$work/state/lock" ]
+check "and leaves no pid file behind" [ -z "$(find "$work/state" -name 'lock.*' -print)" ]
+
+fresh "locks from 0.5.1"
+new_disk Firesafe-A
+plug Firesafe-A
 mkdir -p "$work/state/lock"
 echo $$ >"$work/state/lock/pid"
 day 0 2>/dev/null
 check "leaves a running takeout alone" [ "$(takeouts_on Firesafe-A)" -eq 0 ]
-check "and says so in the log" log_says "is still going"
 echo 999999 >"$work/state/lock/pid"
 day 0
 check "breaks a stale lock" [ "$(takeouts_on Firesafe-A)" -eq 1 ]
-check "and removes the lock afterwards" [ ! -d "$work/state/lock" ]
+check "and removes the lock afterwards" [ ! -e "$work/state/lock" ]
 
 # ---- commands and configuration ----------------------------------------------------
 

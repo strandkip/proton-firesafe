@@ -317,21 +317,37 @@ heartbeat() {
 }
 
 lock() {
-    lockdir="$STATE/lock"
+    lockfile="$STATE/lock"
+    running="$STATE/running"    # the watchdog's flag, while a takeout runs
     mkdir -p "$STATE"
-    if ! mkdir "$lockdir" 2>/dev/null; then
-        _pid=$(cat "$lockdir/pid" 2>/dev/null || true)
+    # The pid goes into a file of its own first, and ln makes that file the
+    # lock, so a lock can never be seen without its pid. (mkdir and then
+    # writing the pid left a moment in which another run could find no pid
+    # and take the lock for stale.)
+    _mine="$STATE/lock.$$"
+    trap 'rm -f "$_mine"' EXIT
+    echo $$ >"$_mine"
+    # A directory is a lock from 0.5.1 or before; ln would put a link in it.
+    if [ -d "$lockfile" ] || ! ln "$_mine" "$lockfile" 2>/dev/null; then
+        if [ -d "$lockfile" ]; then
+            _pid=$(cat "$lockfile/pid" 2>/dev/null || true)
+        else
+            _pid=$(cat "$lockfile" 2>/dev/null || true)
+        fi
         if [ -n "$_pid" ] && kill -0 "$_pid" 2>/dev/null; then
             log "another run (pid $_pid) is still going"
             echo "proton-firesafe: another run (pid $_pid) is still going" >&2
             exit 0
         fi
         log "removing stale lock from pid ${_pid:-unknown}"
-        rm -rf "$lockdir"
-        mkdir "$lockdir" || die "cannot create $lockdir"
+        rm -rf "$lockfile"
+        if ! ln "$_mine" "$lockfile" 2>/dev/null; then
+            log "another run took the lock first"
+            exit 0
+        fi
     fi
-    echo $$ >"$lockdir/pid"
-    trap 'rm -rf "$lockdir"' EXIT
+    rm -f "$_mine"
+    trap 'rm -f "$lockfile" "$running"' EXIT
     trap 'exit 1' HUP INT TERM
 }
 
@@ -410,7 +426,6 @@ A bigger disk, or fewer SECTIONS in the config file, would fix this."
     # A takeout that hangs, waiting for a dialog nobody can see, say, would
     # otherwise go unnoticed: launchd starts no new run while one is going.
     watchdog=""
-    running="$lockdir/running"
     if [ "$WARN_SECONDS" -gt 0 ]; then
         : >"$running"
         (

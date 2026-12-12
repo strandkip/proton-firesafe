@@ -119,6 +119,13 @@ stamps depend on `FORCE`, so it always reports work to do.)
   takeout would be silent; a background subshell mails after
   `TAKEOUT_WARN_HOURS`. It checks a flag file after sleeping, so killing it
   when the takeout ends cannot race it into a spurious mail.
+- **The lock is a hard link.** Each run writes its pid to `lock.PID` in
+  the state directory and `ln`s that to `lock`, so a lock is never seen
+  without its pid. Up to 0.5.1 it was a directory made with `mkdir`, the
+  pid written after, and a run that looked in between took the lock for
+  stale (issue #4); such a directory is still understood. Two runs that
+  break the same stale lock at once can still both go ahead, which needs
+  a crash and a coincidence together.
 - **Slack in every date comparison.** `days_between` adds four hours, for
   launchd's drift and daylight saving; reminders once compared exact
   seconds and skipped days. The agent runs at 03:17, which happens once on
