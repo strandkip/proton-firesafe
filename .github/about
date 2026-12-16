@@ -1,0 +1,10 @@
+# What this repository is and where it stands, for its GitHub
+# description and topics and for https://github.com/strandkip. Keep it
+# true: change it in the same pull request as the work that changes it.
+# The keys are described in tools/profile in strandkip/conventions.
+rank: 110
+description: Keeps an offline copy of a Proton Drive account on two encrypted disks that take turns in a fire safe, and mails you when to swap them.
+state: working
+agents: keeps an offline copy of a Proton Drive account on two encrypted
+agents: external disks that rotate through a fire safe, on a Mac, with
+agents: mail when it is time to swap.
