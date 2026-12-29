@@ -3,12 +3,13 @@
 # runs it as code, with Full Disk Access, so edit it with doas or sudo.
 # This is sh(1): no spaces around the =, and quote values with spaces.
 
-# Where to send the swap requests and reminders. Nothing is sent without it.
-MAILTO="jabley@strandkip.nl"
+# Where to send the swap requests and reminders: your own address. Nothing
+# is sent without it.
+MAILTO=""
 
 # The From: header of the mail; the default is MAILTO. Subjects start
 # [proton-firesafe@HOST] whatever this says.
-#MAILFROM="Firesafe <jabley@strandkip.nl>"
+#MAILFROM="Firesafe <you@example.net>"
 
 # The command that sends mail; it reads the message from standard input.
 #SENDMAIL="/opt/local/bin/msmtp -t"

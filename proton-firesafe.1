@@ -28,6 +28,8 @@
 .Nm
 .Cm takeout
 .Nm
+.Cm accept
+.Nm
 .Cm eject
 .Nm
 .Cm status
@@ -82,10 +84,18 @@ still writes the manifest but exits with an error; such a takeout is kept
 and counted, and reported by email, so that one file that will not
 download does not hold up every takeout and swap.
 .Pp
+A takeout looks incomplete if more than one in ten of its items could not
+be exported, or if it holds less than half the files, or half the bytes,
+of the newest good one on the disk.
+It is kept, and reported by email, but the newest good takeout is kept
+too, until there is another good one or
+.Cm accept
+says that nothing is wrong.
+.Pp
 Before a takeout,
 .Nm
 deletes older takeouts if the disk might not have room for one the size
-of the newest, but never deletes the newest.
+of the newest good one, but never deletes that one.
 .Sh COMMANDS
 .Bl -tag -width Ds
 .It Cm run
@@ -98,6 +108,10 @@ It exits 0 unless something is wrong with the configuration; failures
 are reported by email instead.
 .It Cm takeout
 Make a takeout on the attached disk now, whether or not one is due.
+.It Cm accept
+Count the takeouts on the attached disk that look incomplete as good
+ones, after deleting many files from Proton Drive, say, or changing
+.Ev SECTIONS .
 .It Cm eject
 Eject the attached disk, as for a swap, so that it can be swapped early.
 .It Cm status
@@ -174,6 +188,7 @@ The default is 28.
 .It Ev KEEP_TAKEOUTS
 How many takeouts to keep on each disk.
 The default is 2.
+There can be one more, when the newest looks incomplete.
 .It Ev REMIND_EVERY_DAYS
 How often to repeat a reminder about something that needs doing, such as
 plugging in a disk.
@@ -252,6 +267,9 @@ starts no other run, so nothing else would say so.
 Instead of either of the previous two, if some items could not be
 exported.
 The rest of the takeout is kept, and counts.
+.It takeout to Ar disk No looks incomplete
+Instead of any of those, if many items are missing; the message says why.
+The last good takeout is kept as well.
 .It Ar disk No is too full for a new takeout
 .It Ar disk No is not encrypted
 .It could not eject Ar disk
@@ -300,6 +318,8 @@ When its newest takeout was started, in seconds since the epoch.
 .It Pa takeout- Ns Ar YYYYmmdd-HHMMSS Ns Pa /
 A takeout, as written by
 .Xr proton-drive 1 .
+.It Pa takeout- Ns Ar YYYYmmdd-HHMMSS Ns Pa /.proton-firesafe-doubt
+Why that takeout looks incomplete, if it does.
 .It Pa takeout- Ns Ar YYYYmmdd-HHMMSS Ns Pa .log
 The output of
 .Xr proton-drive 1

@@ -15,7 +15,8 @@ Once a day, a launchd agent runs `proton-firesafe`, which:
 
 - looks for one of the two disks, `Firesafe-A` or `Firesafe-B`;
 - if the newest takeout on it is a week old, makes a fresh one with
-  Proton's own `proton-drive takeout run`, keeping the two newest;
+  Proton's own `proton-drive takeout run`, keeping the two newest, and
+  the last good one if a newer one looks incomplete;
 - once the disk has been attached for four weeks, makes one more takeout,
   ejects the disk, and emails you to put it in the fire safe and plug in
   the other one;
@@ -135,8 +136,8 @@ Full Disk Access (see [The daily run](#the-daily-run)) and runs its config
 file as code, so only root should be able to change them. The state and
 log directories belong to you, because the agent runs as you, and
 what it writes there and on the disks is readable by you alone; `make
-install` finds out who you are from doas or sudo. Check `MAILTO` in the
-config file, with `doas vi /usr/local/etc/proton-firesafe.conf`;
+install` finds out who you are from doas or sudo. Set `MAILTO`, which
+starts empty, to your own address in the config file, with `doas vi /usr/local/etc/proton-firesafe.conf`;
 everything else has sensible defaults, described in `proton-firesafe(1)`.
 
 To install elsewhere, give every make command the same `PREFIX`, and

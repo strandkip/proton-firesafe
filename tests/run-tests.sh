@@ -225,7 +225,7 @@ expect_no_mail "does not ask again the next day"
 new_disk Firesafe-A
 new_disk Firesafe-B
 plug Firesafe-A
-day 2
+with STUB_TAKEOUT_FILES=1 day 2
 expect_mail "takes out to a newly attached disk, and says so" "Firesafe-A is in place"
 check "the disk has one takeout" [ "$(takeouts_on Firesafe-A)" -eq 1 ]
 check "the takeout is named by when it was made" [ "$(newest_on Firesafe-A)" = "$(stamp_of_day 2)" ]
@@ -495,7 +495,7 @@ expect_mail "test-mail sends a message" "test message"
 new_disk Firesafe-A
 plug Firesafe-A
 day 0 takeout >"$work/takeout.out"
-check "takeout says what the takeout holds" grep -q 'holds 102 kB in 1 file' "$work/takeout.out"
+check "takeout says what the takeout holds" grep -q 'holds 102 kB in 1000 files' "$work/takeout.out"
 check "takeout makes a takeout on demand" [ "$(takeouts_on Firesafe-A)" -eq 1 ]
 day 0 eject >/dev/null
 check "eject ejects the disk" [ ! -d "$V/Firesafe-A" ]
@@ -518,6 +518,51 @@ day 0
 expect_no_mail "sends nothing without MAILTO"
 check "but logs what it would have sent" log_says "MAILTO is not set, so not sending: no backup disk attached"
 check "test-mail fails without MAILTO" refute quietly day 0 test-mail
+
+fresh "takeouts that look incomplete"
+new_disk Firesafe-A
+plug Firesafe-A
+day 0
+day 7
+mark
+with STUB_TAKEOUT=mostly day 14
+expect_mail "reports a takeout that lacks many items" "takeout to Firesafe-A looks incomplete"
+check "and why" mail_says "More than one in ten"
+check "and what it keeps" mail_says "So $(stamp_of_day 7) will be kept"
+check "and how to say that nothing is wrong" mail_has_line "  proton-firesafe accept"
+check "keeps two takeouts" [ "$(takeouts_on Firesafe-A)" -eq 2 ]
+with STUB_TAKEOUT=empty day 21
+expect_mail "reports a takeout with nothing in it" "takeout to Firesafe-A looks incomplete"
+check "and compares it with the last good one" mail_says "less than half of what $(stamp_of_day 7) does"
+check "the last good takeout is still there" [ -f "$V/Firesafe-A/$(stamp_of_day 7)/manifest.json" ]
+check "and the newest" [ "$(newest_on Firesafe-A)" = "$(stamp_of_day 21)" ]
+check "and no other" [ "$(takeouts_on Firesafe-A)" -eq 2 ]
+day 22 status >"$work/list"
+check "status marks the one that looks incomplete" \
+    grep -qx "  $(stamp_of_day 21) (looks incomplete)" "$work/list"
+check "and not the other" grep -qx "  $(stamp_of_day 7)" "$work/list"
+quietly with STUB_DF_FREE_KB=10 day 23 takeout
+check "makes room by deleting the incomplete one, not the good one" \
+    [ "$(newest_on Firesafe-A)" = "$(stamp_of_day 7)" ]
+quietly day 24 takeout
+check "a good takeout has no doubt about it" \
+    refute test -e "$V/Firesafe-A/$(stamp_of_day 24)/.proton-firesafe-doubt"
+
+fresh "a smaller takeout that is right"
+echo 'KEEP_TAKEOUTS=1' >>"$PROTON_FIRESAFE_CONFIG"
+new_disk Firesafe-A
+plug Firesafe-A
+day 0
+with STUB_TAKEOUT=empty day 7
+check "keeps one takeout too many rather than lose the good one" [ "$(takeouts_on Firesafe-A)" -eq 2 ]
+day 8 accept >"$work/list"
+check "accept says what it accepted" grep -q "^$(stamp_of_day 7) counts" "$work/list"
+mark
+with STUB_TAKEOUT=empty day 14
+expect_mail "the next takeout like it is an ordinary one" "takeout to Firesafe-A finished"
+check "and the old ones go" [ "$(takeouts_on Firesafe-A)" -eq 1 ]
+day 15 accept >"$work/list"
+check "accept says so if there is nothing to accept" grep -q "^No takeout" "$work/list"
 
 fresh "settings in the config file"
 cat >>"$PROTON_FIRESAFE_CONFIG" <<'EOF'

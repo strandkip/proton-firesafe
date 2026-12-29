@@ -73,6 +73,13 @@ on `FORCE`, so it always reports work to do.)
   writes the manifest but exits non-zero. Such a takeout is kept, counted
   and reported (`failedItems` in the manifest), so that one file that will
   not download cannot block every takeout and swap.
+- **But a doubtful takeout never replaces a good one.** One that lacks more
+  than a tenth of its items, or holds less than half of what the newest
+  good one does, is marked with a file inside it, `.proton-firesafe-doubt`,
+  and the newest good takeout on the disk is kept however many come after.
+  Otherwise two bad runs, or an emptied account, would delete both good
+  copies on the attached disk. `accept` removes the marks, for a change
+  that was meant.
 - **launchd, not cron.** cron jobs run outside the login session, so they
   cannot read the login keychain, where proton-drive keeps its session,
   macOS keeps the disks' passwords, and msmtp's password lives.
@@ -138,8 +145,9 @@ on `FORCE`, so it always reports work to do.)
   attached: with both, the script would pick whichever has the older
   takeout, run to run. A disk swapped out and plugged back in is noticed.
 - **Space.** Before a takeout, older takeouts are deleted if there might
-  not be room for one the size of the newest, plus 10%, but never the
-  newest. After it, `KEEP_TAKEOUTS` (2) are kept.
+  not be room for one the size of the newest good one, plus 10%, but never
+  that one. After it, `KEEP_TAKEOUTS` (2) are kept, and one more if the
+  newest good takeout is not among them.
 
 ## Testing
 
