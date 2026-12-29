@@ -52,10 +52,12 @@ make agent           # as yourself: ~/Library/LaunchAgents, gui/$UID domain
 
 Give every step the same `PREFIX` and other overrides. `make install`
 builds nothing, since what it built as root would belong to root and
-block the next `make`: it checks that both built files are newer than
-their sources and that the stamps match its settings, and otherwise
-says to run `make` first. (`make -q` cannot do that check here: the
-stamps depend on `FORCE`, so it always reports work to do.)
+block the next `make`: it checks that both built files are there and no
+older than their sources, and that the stamps match its settings, and
+otherwise says to run `make` first. No older, not newer: macOS's sh
+compares times in whole seconds, so a `git pull && make` can leave both
+the same age. (`make -q` cannot do that check here: the stamps depend
+on `FORCE`, so it always reports work to do.)
 
 ## Design decisions, and why
 

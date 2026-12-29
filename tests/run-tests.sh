@@ -654,6 +654,64 @@ else
     echo "# skipping the launcher: no cc"
 fi
 
+# ---- make install -----------------------------------------------------------------
+
+if command -v make >/dev/null 2>&1; then
+    echo "# make install"
+    src="$work/src"
+    mkdir "$src"
+    cp "$here/../Makefile" "$here/../proton-firesafe" "$here/../proton-firesafe.1" \
+        "$here/../proton-firesafe-launch.c" "$here/../config.example" "$src"
+
+    # make in the copy, untouched by the settings of a make running the tests.
+    in_src() {
+        (
+            unset MAKEFLAGS MFLAGS MAKELEVEL
+            cd "$src" && make PREFIX=/usr/local LOCALSTATEDIR=/var \
+                DESTDIR="$work/dest" AGENT_USER="$(id -un)" "$@"
+        ) >"$work/make.out" 2>&1
+    }
+    # Whether make install refuses, saying why, and installs nothing.
+    install_refuses() {
+        rm -rf "$work/dest"
+        ! in_src install "$@" && grep -q 'Run make first' "$work/make.out" &&
+            [ ! -e "$work/dest" ]
+    }
+    # age FILE MINUTE: set a file's time, to the second.
+    age() { touch -t "2026110203$2.00" "$src/$1"; }
+
+    check "make install refuses before make" install_refuses
+    # A stand-in for the launcher, so that this needs no compiler.
+    in_src proton-firesafe.out .script.conf .launch.conf
+    echo launcher >"$src/proton-firesafe-launch"
+
+    for f in proton-firesafe proton-firesafe.out proton-firesafe-launch.c proton-firesafe-launch
+    do
+        age "$f" 17
+    done
+    check "make install takes files built in the second their sources changed" in_src install
+    check "and installs the script" \
+        cmp -s "$src/proton-firesafe.out" "$work/dest/usr/local/bin/proton-firesafe"
+    check "and the launcher" \
+        cmp -s "$src/proton-firesafe-launch" "$work/dest/usr/local/libexec/proton-firesafe-launch"
+
+    age proton-firesafe 18
+    check "but refuses if the script has changed since" install_refuses
+    age proton-firesafe 17
+    age proton-firesafe-launch.c 18
+    check "or the launcher's source has" install_refuses
+    age proton-firesafe-launch.c 17
+    mv "$src/proton-firesafe-launch" "$src/aside"
+    check "or the launcher is missing" install_refuses
+    mv "$src/aside" "$src/proton-firesafe-launch"
+    mv "$src/proton-firesafe.out" "$src/aside"
+    check "or the script is" install_refuses
+    mv "$src/aside" "$src/proton-firesafe.out"
+    check "or the settings differ" install_refuses PREFIX=/opt/elsewhere
+else
+    echo "# skipping make install: no make"
+fi
+
 echo "1..$tests"
 [ "$failures" -eq 0 ] || echo "# $failures of $tests tests failed"
 [ "$failures" -eq 0 ]

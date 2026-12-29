@@ -94,10 +94,13 @@ $(LABEL).plist: launchd.plist.in .agent.conf
 
 # install builds nothing, since what it built as root would belong to root
 # and get in the way of the next make. It checks that make has built both
-# files since their sources last changed, with the same settings.
+# files since their sources last changed, with the same settings. Files of
+# the same age count as built, as they do for make: macOS's sh compares
+# times in whole seconds, and a git pull and a make can share one.
 install:
-	@if [ ! proton-firesafe.out -nt proton-firesafe ] || \
-	    [ ! proton-firesafe-launch -nt proton-firesafe-launch.c ] || \
+	@if [ ! -f proton-firesafe.out ] || [ ! -f proton-firesafe-launch ] || \
+	    [ proton-firesafe -nt proton-firesafe.out ] || \
+	    [ proton-firesafe-launch.c -nt proton-firesafe-launch ] || \
 	    [ "$$(cat .script.conf 2>/dev/null)" != '$(SCRIPT_CONF)' ] || \
 	    [ "$$(cat .launch.conf 2>/dev/null)" != '$(LAUNCH_CONF)' ]; then \
 		echo "Run make first, as yourself, with the same PREFIX and other settings."; \
