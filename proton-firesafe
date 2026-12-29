@@ -115,9 +115,10 @@ fmt_stamp() {
 days_between() { echo $((($2 - $1 + SLACK) / DAY)); }
 
 get() { cat "$STATE/$1" 2>/dev/null || printf '%s\n' "${2:-}"; }
-# As get, for a time in epoch seconds: anything that is not one gives $2.
-# Times go into shell arithmetic, which does more than arithmetic with
-# text that is not a number.
+# As get, for a time in epoch seconds: anything but a whole number of at
+# most 12 digits, which is some 30,000 years, gives $2. Times go into
+# shell arithmetic, which does more than arithmetic with text that is not
+# a number.
 get_time() { a_time "$(get "$1" "$2")" "$2"; }
 a_time() {
     case $1 in
