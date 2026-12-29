@@ -114,6 +114,21 @@ day() {
     PROTON_FIRESAFE_NOW=$((BASE + _n * DAY + _offset)) $TEST_SHELL "$script" "$@"
 }
 
+# with NAME=VALUE... COMMAND...: run COMMAND, day for one, with these in
+# the environment, for that command alone.  An assignment in front of a
+# function call lasts after it in some shells: macOS's sh and OpenBSD's.
+# shellcheck disable=SC2163 # the argument is NAME=VALUE
+with() (
+    while :; do
+        case $1 in
+        *=*) export "$1" ;;
+        *) break ;;
+        esac
+        shift
+    done
+    "$@"
+)
+
 # A newly formatted, encrypted, set-up disk, sitting on the shelf.
 new_disk() {
     mkdir -p "$STUB_SHELF/$1"
@@ -316,14 +331,14 @@ fresh "takeouts that fail"
 new_disk Firesafe-A
 plug Firesafe-A
 
-STUB_TAKEOUT=fail day 0
+with STUB_TAKEOUT=fail day 0
 expect_mail "reports a failed takeout" "takeout to Firesafe-A failed"
 check "keeps no failed takeout as a takeout" [ "$(takeouts_on Firesafe-A)" -eq 0 ]
 check "keeps the takeout's output on the disk" grep -q "session expired" "$V/Firesafe-A/$(stamp_of_day 0).log"
 check "the report does not name exported files" mail_lacks "secret-plans"
 check "the report says where the output is" mail_says "$(stamp_of_day 0).log"
 
-STUB_TAKEOUT=fail day 1
+with STUB_TAKEOUT=fail day 1
 expect_mail "reports it again the next day" "takeout to Firesafe-A failed"
 check "leaves only the newest failed attempt behind" [ "$(partials_on Firesafe-A)" -eq 1 ]
 
@@ -333,7 +348,7 @@ check "there is one takeout" [ "$(takeouts_on Firesafe-A)" -eq 1 ]
 check "and no partial one" [ "$(partials_on Firesafe-A)" -eq 0 ]
 check "the logs of failed attempts are tidied up" [ ! -f "$V/Firesafe-A/$(stamp_of_day 0).log" ]
 
-STUB_TAKEOUT=partial day 9
+with STUB_TAKEOUT=partial day 9
 expect_mail "reports a takeout in which some items failed" "finished with 3 failed item(s)"
 check "but keeps it" [ "$(newest_on Firesafe-A)" = "$(stamp_of_day 9)" ]
 check "and counts it as the newest takeout" [ "$(cat "$V/Firesafe-A/.last-takeout")" -eq $((BASE + 9 * DAY)) ]
@@ -341,11 +356,11 @@ check "and counts it as the newest takeout" [ "$(cat "$V/Firesafe-A/.last-takeou
 day 10
 expect_no_mail "does not retry a takeout that only partly failed"
 
-STUB_DF_FREE_KB=10 day 16
+with STUB_DF_FREE_KB=10 day 16
 expect_mail "reports a disk too full for a new takeout" "Firesafe-A is too full"
 check "deletes older takeouts to make room" [ "$(takeouts_on Firesafe-A)" -eq 1 ]
 check "but never the newest" [ "$(newest_on Firesafe-A)" = "$(stamp_of_day 9)" ]
-STUB_DF_FREE_KB=10 day 17
+with STUB_DF_FREE_KB=10 day 17
 expect_no_mail "reports a full disk only once a week"
 day 18
 check "takes out when there is room again" [ "$(newest_on Firesafe-A)" = "$(stamp_of_day 18)" ]
@@ -354,7 +369,7 @@ expect_mail "and reports it" "takeout to Firesafe-A finished"
 day 25
 expect_mail "reports the next takeout" "takeout to Firesafe-A finished"
 check "which will come early, for the swap" mail_says "Next takeout: *30 November 2026"
-STUB_EJECT_FAIL=1 day 28
+with STUB_EJECT_FAIL=1 day 28
 expect_mails "reports a disk that will not eject, and the takeout before it" \
     "could not eject Firesafe-A" "takeout to Firesafe-A finished"
 check "which is still attached" [ -d "$V/Firesafe-A" ]
@@ -366,11 +381,11 @@ new_disk Firesafe-A
 plug Firesafe-A
 day 0
 mark
-STUB_TAKEOUT_SECONDS=3 PROTON_FIRESAFE_WARN_SECONDS=1 day 7
+with STUB_TAKEOUT_SECONDS=3 PROTON_FIRESAFE_WARN_SECONDS=1 day 7
 expect_mails "warns about a takeout that is still running, then reports it" \
     "takeout to Firesafe-A is taking a long time" "takeout to Firesafe-A finished"
 check "which still finishes" [ "$(newest_on Firesafe-A)" = "$(stamp_of_day 7)" ]
-PROTON_FIRESAFE_WARN_SECONDS=2 day 14
+with PROTON_FIRESAFE_WARN_SECONDS=2 day 14
 sleep 3
 expect_mail "does not warn about a takeout that finished in time" "takeout to Firesafe-A finished"
 
@@ -383,7 +398,7 @@ day 13
 expect_no_mail "but not six days after that"
 
 fresh "mail that cannot be sent"
-STUB_MAIL_FAIL=1 day 0
+with STUB_MAIL_FAIL=1 day 0
 check "logs mail that could not be sent" log_says "FAILED to send mail: no backup disk attached"
 day 1
 expect_mail "and tries again on the next run" "no backup disk attached"
@@ -432,7 +447,7 @@ printf '%s\n' "/dev/disk5 (synthesized):" \
     "   #:                       TYPE NAME                    SIZE       IDENTIFIER" \
     "   0:      APFS Container Scheme -                      +2.0 TB     disk5" \
     "   1:                APFS Volume $(printf '\342\201\250')Firesafe-B$(printf '\342\201\251')              1.0 TB     disk5s1" >"$work/list"
-STUB_DISKUTIL_LIST="$work/list" day 0
+with STUB_DISKUTIL_LIST="$work/list" day 0
 expect_mail "asks for a disk when the attached one is locked" "no backup disk attached"
 check "and says it is probably locked" mail_says "Firesafe-B is attached but not mounted"
 check "and does not suggest Firesafe-A is locked" mail_lacks "Firesafe-A is attached"
@@ -605,7 +620,7 @@ day 1
 check "a heartbeat at the start and end of every run" \
     [ "$(grep -c '^curl .* https://hc-ping.example/abc$' "$STUB_CALLS")" -eq 2 ]
 check "curl reads no ~/.curlrc" [ "$(grep -c '^curl -q ' "$STUB_CALLS")" -eq 2 ]
-STUB_CURL_FAIL=1 day 2
+with STUB_CURL_FAIL=1 day 2
 check "a failed heartbeat does not stop the run" [ $? -eq 0 ]
 check "but is logged" log_says "heartbeat to https://hc-ping.example/abc failed"
 : >"$STUB_CALLS"
