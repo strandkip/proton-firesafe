@@ -26,6 +26,8 @@
 # above applies to it too.
 
 set -u
+# Logs, state and takeouts are for the user the agent runs as.
+umask 077
 
 VERSION=0.5.1
 
@@ -113,6 +115,20 @@ fmt_stamp() {
 days_between() { echo $((($2 - $1 + SLACK) / DAY)); }
 
 get() { cat "$STATE/$1" 2>/dev/null || printf '%s\n' "${2:-}"; }
+# As get, for a time in epoch seconds: anything that is not one gives $2.
+# Times go into shell arithmetic, which does more than arithmetic with
+# text that is not a number.
+get_time() { a_time "$(get "$1" "$2")" "$2"; }
+a_time() {
+    case $1 in
+    0 | [1-9]*) ;;
+    *) set -- "$2" "$2" ;;
+    esac
+    case $1 in
+    *[!0-9]* | ?????????????*) set -- "$2" ;;
+    esac
+    printf '%s\n' "$1"
+}
 put() { mkdir -p "$STATE" && printf '%s\n' "$2" >"$STATE/$1"; }
 
 send_mail() {
@@ -148,7 +164,7 @@ send_mail() {
 # remind KEY DAYS SUBJECT BODY: mail about KEY at most once every DAYS days,
 # give or take the same few hours as everything else.
 remind() {
-    _last=$(get "remind-$1" 0)
+    _last=$(get_time "remind-$1" 0)
     [ "$(days_between "$_last" "$NOW")" -ge "$2" ] || return 0
     send_mail "$3" "$4" && put "remind-$1" "$NOW"
 }
@@ -186,7 +202,7 @@ free_kb() { df -Pk "$1" | awk 'NR == 2 { print $4 }'; }
 kb_to_gb() { awk -v kb="$1" 'BEGIN { printf "%.0f GB\n", kb * 1024 / 1e9 }'; }
 
 # When the takeout on a disk was made, or 0 for never.
-last_takeout() { cat "$VOLUMES/$1/.last-takeout" 2>/dev/null || echo 0; }
+last_takeout() { a_time "$(cat "$VOLUMES/$1/.last-takeout" 2>/dev/null)" 0; }
 
 # manifest_sum FIELD MANIFEST: the total of a takeout's transfer summaries,
 # such as failedItems or downloadedBytes.
@@ -257,7 +273,7 @@ disk_hints() {
 
 summary() {
     for _d in $DISKS; do
-        _t=$(get "last-takeout-$_d" 0)
+        _t=$(get_time "last-takeout-$_d" 0)
         if [ "$_t" -gt 0 ]; then
             echo "  $_d: newest takeout from $(fmt_date "$_t")"
         else
@@ -270,7 +286,7 @@ summary() {
 # swap falls due, if that comes first and needs a fresher one.
 next_takeout() {
     _last=$(last_takeout "$1")
-    _since=$(get attached-since "$NOW")
+    _since=$(get_time attached-since "$NOW")
     _next=$((_last + TAKEOUT_EVERY_DAYS * DAY))
     _swap=$((_since + SWAP_AFTER_DAYS * DAY))
     [ "$_last" -gt 0 ] || _next=$NOW
@@ -282,7 +298,7 @@ next_takeout() {
 
 # Where things stand with the attached disk $1, to end an email with.
 outlook() {
-    _since=$(get attached-since "$NOW")
+    _since=$(get_time attached-since "$NOW")
     echo "$1 has been attached since $(fmt_date "$_since"), and has $(kb_to_gb "$(free_kb "$VOLUMES/$1")") free."
     echo "Next takeout: $(fmt_date "$(next_takeout "$1")")"
     echo "Swap due:     $(fmt_date $((_since + SWAP_AFTER_DAYS * DAY)))"
@@ -312,7 +328,8 @@ takeout_report() {
 # running, so that it can say so when the runs stop.
 heartbeat() {
     [ -n "$HEARTBEAT_URL" ] || return 0
-    curl -fsS -m 10 --retry 2 -o /dev/null "$HEARTBEAT_URL" >/dev/null 2>&1 ||
+    # -q, so that nothing in ~/.curlrc changes what is sent.
+    curl -q -fsS -m 10 --retry 2 -o /dev/null "$HEARTBEAT_URL" >/dev/null 2>&1 ||
         log "heartbeat to $HEARTBEAT_URL failed"
 }
 
@@ -540,12 +557,12 @@ $(summary)"
 
     vol="$VOLUMES/$disk"
     [ "$(get current)" = "$disk" ] || note_attached "$disk"
-    since=$(get attached-since "$NOW")
+    since=$(get_time attached-since "$NOW")
 
     if [ "$disk" = "$(get swapped-out)" ]; then
         put announce ""
         remind wrong-disk "$REMIND_EVERY_DAYS" "$disk should be in the fire safe" \
-"$disk was swapped out on $(fmt_date "$(get swapped-at 0)"), but it is
+"$disk was swapped out on $(fmt_date "$(get_time swapped-at 0)"), but it is
 attached to $HOST again. Please put it back in the fire safe, and plug in
 $(other_disks "$disk") instead.
 
@@ -617,7 +634,7 @@ then put it in the fire safe, and plug in $(other_disks "$disk")."
 
 $(outlook "$disk")"
     elif [ "$STATUS_EVERY_DAYS" -gt 0 ] &&
-        [ "$(days_between "$(get last-mail 0)" "$NOW")" -ge "$STATUS_EVERY_DAYS" ]; then
+        [ "$(days_between "$(get_time last-mail 0)" "$NOW")" -ge "$STATUS_EVERY_DAYS" ]; then
         send_mail "status: $disk attached" \
 "There has been nothing to report since proton-firesafe last sent mail,
 so this is just to say that it is still running.
@@ -649,7 +666,7 @@ cmd_status() {
     disk=$(attached_disk)
     if [ -n "$disk" ]; then
         vol="$VOLUMES/$disk"
-        since=$(get attached-since "$NOW")
+        since=$(get_time attached-since "$NOW")
         [ "$(get current)" = "$disk" ] || since=$NOW
         last=$(last_takeout "$disk")
         echo "Attached:     $disk, since $(fmt_date "$since")"
