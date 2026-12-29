@@ -560,6 +560,42 @@ mark
 day 7
 expect_no_mail "STATUS_EVERY_DAYS=0 turns them off"
 
+fresh "times that are not numbers"
+new_disk Firesafe-A
+plug Firesafe-A
+day 0
+# shellcheck disable=SC2016 # the text is meant to stay as it is
+for t in 'x[$(touch '"$work"'/ran)]' '' '-5' '012' '12 34' '99999999999999999999'
+do
+    printf '%s\n' "$t" >"$V/Firesafe-A/.last-takeout"
+    out=$(day 1 status 2>&1)
+    check "\"$t\" as a disk's last takeout counts as none" \
+        [ "$(printf '%s\n' "$out" | grep -c 'Next takeout: on the next run')" -eq 1 ]
+    check "and prints no error" refute grep -q 'proton-firesafe: ' <<EOF
+$out
+EOF
+done
+check "and nothing in it is run" [ ! -e "$work/ran" ]
+printf 'x\n' >"$V/Firesafe-A/.last-takeout"
+day 1
+check "the next run makes a takeout, and puts the time right" \
+    [ "$(cat "$V/Firesafe-A/.last-takeout")" -eq $((BASE + DAY)) ]
+echo 'x[1]' >"$PROTON_FIRESAFE_STATE/attached-since"
+echo 'x[1]' >"$PROTON_FIRESAFE_STATE/last-mail"
+quietly day 2
+check "nor does such text in the state directory stop a run" [ $? -eq 0 ]
+
+fresh "file modes"
+(
+    umask 022
+    new_disk Firesafe-A
+    plug Firesafe-A
+    day 0
+)
+check "nobody else can read the log" [ -z "$(find "$PROTON_FIRESAFE_LOG" -perm -004)" ]
+check "or the state" [ -z "$(find "$PROTON_FIRESAFE_STATE" -perm -004)" ]
+check "or a takeout" [ -z "$(find "$V/Firesafe-A/$(newest_on Firesafe-A)" -perm -004)" ]
+
 fresh "heartbeats"
 day 0
 check "no heartbeat without HEARTBEAT_URL" refute grep -qs '^curl' "$STUB_CALLS"
@@ -568,6 +604,7 @@ echo 'HEARTBEAT_URL=https://hc-ping.example/abc' >>"$PROTON_FIRESAFE_CONFIG"
 day 1
 check "a heartbeat at the start and end of every run" \
     [ "$(grep -c '^curl .* https://hc-ping.example/abc$' "$STUB_CALLS")" -eq 2 ]
+check "curl reads no ~/.curlrc" [ "$(grep -c '^curl -q ' "$STUB_CALLS")" -eq 2 ]
 STUB_CURL_FAIL=1 day 2
 check "a failed heartbeat does not stop the run" [ $? -eq 0 ]
 check "but is logged" log_says "heartbeat to https://hc-ping.example/abc failed"

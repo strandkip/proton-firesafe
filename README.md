@@ -133,7 +133,8 @@ This installs:
 The programs and the config file belong to root. proton-firesafe runs with
 Full Disk Access (see [The daily run](#the-daily-run)) and runs its config
 file as code, so only root should be able to change them. The state and
-log directories belong to you, because the agent runs as you; `make
+log directories belong to you, because the agent runs as you, and
+what it writes there and on the disks is readable by you alone; `make
 install` finds out who you are from doas or sudo. Check `MAILTO` in the
 config file, with `doas vi /usr/local/etc/proton-firesafe.conf`;
 everything else has sensible defaults, described in `proton-firesafe(1)`.

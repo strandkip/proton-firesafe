@@ -16,7 +16,7 @@
 .\" author claims no rights in it, and anyone may use, copy, modify and
 .\" distribute it for any purpose without restriction. The disclaimer
 .\" above applies to it too.
-.Dd November 16, 2026
+.Dd December 29, 2026
 .Dt PROTON-FIRESAFE 1
 .Os
 .Sh NAME
@@ -307,6 +307,9 @@ for that takeout.
 .It Pa takeout- Ns Ar YYYYmmdd-HHMMSS Ns Pa .partial/
 A takeout in progress, or one that failed; deleted by the next takeout.
 .El
+.Pp
+The state, logs and takeouts are made readable by the user the agent runs
+as and nobody else.
 .Sh EXIT STATUS
 .Ex -std
 Usage errors exit 2.
