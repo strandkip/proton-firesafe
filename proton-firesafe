@@ -62,6 +62,7 @@ export PATH
 DAY=86400
 SLACK=14400 # launchd runs drift, and daylight saving moves them by an hour
 MARKER=.proton-firesafe
+DOUBT=.proton-firesafe-doubt # in a takeout that looks incomplete, and why
 HOST=$(hostname -s 2>/dev/null || hostname)
 MAILNO=0
 
@@ -190,8 +191,45 @@ takeouts() {
 }
 count_takeouts() { takeouts "$1" | wc -l | tr -d ' '; }
 list_takeouts() {
-    takeouts "$1" | sed 's|.*/|  |'
+    takeouts "$1" | while IFS= read -r _t; do
+        if [ -f "$_t/$DOUBT" ]; then
+            echo "  ${_t##*/} (looks incomplete)"
+        else
+            echo "  ${_t##*/}"
+        fi
+    done
     [ "$(count_takeouts "$1")" -gt 0 ] || echo "  none"
+}
+
+# The newest takeout on a volume that does not look incomplete, if any.
+newest_good() {
+    takeouts "$1" | while IFS= read -r _t; do
+        [ -f "$_t/$DOUBT" ] || printf '%s\n' "$_t"
+    done | tail -n 1
+}
+
+# The oldest takeout on a volume that is neither $2 nor $3, if any.
+oldest_but() {
+    takeouts "$1" | while IFS= read -r _t; do
+        [ "$_t" = "$2" ] || [ "$_t" = "$3" ] || printf '%s\n' "$_t"
+    done | head -n 1
+}
+
+# Why a takeout looks incomplete, if it does: t_files and t_bytes are what
+# it holds, t_failed is what it lacks, and $1 is the newest good one before
+# it, if any. A few items that will not download are normal; many, or half
+# of everything gone, are not.
+doubt() {
+    if [ $((t_failed * 10)) -gt $((t_files + t_failed)) ]; then
+        echo "More than one in ten of its items could not be exported."
+        return
+    fi
+    [ -n "$1" ] || return 0
+    _files=$(manifest_sum downloadedItems "$1/manifest.json")
+    _bytes=$(manifest_sum downloadedBytes "$1/manifest.json")
+    if [ $((t_files * 2)) -lt "$_files" ] || [ $((t_bytes * 2)) -lt "$_bytes" ]; then
+        echo "It holds less than half of what ${1##*/} does."
+    fi
 }
 
 remove_takeout() {
@@ -314,6 +352,18 @@ takeout_report() {
     [ "$t_files" -ne 1 ] || _files="file"
     echo "The takeout, $t_name, holds $(fmt_bytes "$t_bytes") in $t_files $_files."
     echo "It took $(fmt_duration "$t_secs")."
+    if [ -n "$t_doubt" ]; then
+        echo
+        echo "It looks incomplete. $t_doubt"
+        if [ -n "$t_good" ]; then
+            echo "So ${t_good##*/} will be kept until there is a better one."
+        else
+            echo "There is no good takeout on $disk to fall back on."
+        fi
+        echo "If nothing is wrong, say so with"
+        echo
+        echo "  proton-firesafe accept"
+    fi
     [ "$t_status" -ne 0 ] || return 0
     echo
     if [ "$t_failed" -gt 0 ]; then
@@ -420,19 +470,22 @@ again; see proton-firesafe(1)."
 
     rm -rf "$vol"/takeout-*.partial
 
-    # Make room for a takeout the size of the newest one, plus 10%, without
-    # ever deleting the newest one.
-    newest=$(takeouts "$vol" | tail -n 1)
+    # Make room for a takeout the size of the newest good one, plus 10%,
+    # without ever deleting that one.
+    t_good=$(newest_good "$vol")
+    newest=${t_good:-$(takeouts "$vol" | tail -n 1)}
     if [ -n "$newest" ]; then
         need=$(($(du -sk "$newest" | awk '{ print $1 }') * 11 / 10))
-        while [ "$(free_kb "$vol")" -lt "$need" ] && [ "$(count_takeouts "$vol")" -gt 1 ]; do
-            remove_takeout "$(takeouts "$vol" | head -n 1)" "to make room"
+        while [ "$(free_kb "$vol")" -lt "$need" ]; do
+            old=$(oldest_but "$vol" "$newest" "$newest")
+            [ -n "$old" ] || break
+            remove_takeout "$old" "to make room"
         done
         if [ "$(free_kb "$vol")" -lt "$need" ]; then
             log "not enough room on $disk for a new takeout"
             remind no-space "$REMIND_EVERY_DAYS" "$disk is too full for a new takeout" \
 "$disk has $(kb_to_gb "$(free_kb "$vol")") free, but a new takeout needs about
-$(kb_to_gb "$need"). Its newest takeout, $(basename "$newest"), has been kept.
+$(kb_to_gb "$need"). Its newest good takeout, $(basename "$newest"), has been kept.
 
 A bigger disk, or fewer SECTIONS in the config file, would fix this."
             return 1
@@ -482,9 +535,22 @@ Its output is in $tlog."
         wait "$watchdog" 2>/dev/null
     fi
 
+    # For takeout_report.
+    t_name=$(basename "$final")
+    t_status=$status
+    t_failed=$(manifest_sum failedItems "$partial/manifest.json")
+    t_bytes=$(manifest_sum downloadedBytes "$partial/manifest.json")
+    t_files=$(manifest_sum downloadedItems "$partial/manifest.json")
+    t_secs=$((finished - started))
+    t_log=$tlog
+    t_doubt=$(doubt "$t_good")
+
     # The manifest is written once every section has finished, so without
-    # it there is no takeout.
-    if [ ! -f "$partial/manifest.json" ] || ! mv "$partial" "$final"; then
+    # it there is no takeout. A doubt goes in before the takeout gets its
+    # final name, so that it is never taken for a good one.
+    if [ ! -f "$partial/manifest.json" ] ||
+        { [ -n "$t_doubt" ] && ! echo "$t_doubt" >"$partial/$DOUBT"; } ||
+        ! mv "$partial" "$final"; then
         log "takeout to $disk FAILED (exit status $status)"
         if [ -f "$tlog" ]; then
             why="Its output, which names files and so is not included here, is in
@@ -510,22 +576,20 @@ $(tail -n 15 "$LOG")"
     put "last-takeout-$disk" "$NOW"
     forget takeout-failed
 
-    # For takeout_report.
-    t_name=$(basename "$final")
-    t_status=$status
-    t_failed=$(manifest_sum failedItems "$final/manifest.json")
-    t_bytes=$(manifest_sum downloadedBytes "$final/manifest.json")
-    t_files=$(manifest_sum downloadedItems "$final/manifest.json")
-    t_secs=$((finished - started))
-    t_log=$tlog
     if [ "$status" -eq 0 ]; then
         log "takeout to $disk finished: $t_name"
     else
         log "takeout to $disk finished with $t_failed failed item(s): $t_name"
     fi
 
+    [ -z "$t_doubt" ] || log "$t_name looks incomplete: $t_doubt"
+
+    # Neither this takeout nor the newest good one is ever deleted here, so
+    # there can be one more than KEEP_TAKEOUTS.
     while [ "$(count_takeouts "$vol")" -gt "$KEEP_TAKEOUTS" ]; do
-        remove_takeout "$(takeouts "$vol" | head -n 1)" "(keeping $KEEP_TAKEOUTS)"
+        old=$(oldest_but "$vol" "$final" "$(newest_good "$vol")")
+        [ -n "$old" ] || break
+        remove_takeout "$old" "(keeping $KEEP_TAKEOUTS)"
     done
     for _l in "$vol"/takeout-*.log; do
         [ -f "$_l" ] && [ ! -d "${_l%.log}" ] && rm -f "$_l"
@@ -630,6 +694,7 @@ then put it in the fire safe, and plug in $(other_disks "$disk")."
             subject="takeout to $disk finished"
         fi
         [ "$t_status" -eq 0 ] || subject="takeout to $disk finished with $t_failed failed item(s)"
+        [ -z "$t_doubt" ] || subject="takeout to $disk looks incomplete"
         send_mail "$subject" \
 "$intro$(takeout_report)
 
@@ -653,6 +718,24 @@ cmd_takeout() {
     echo "Taking out Proton Drive to $disk, which can take hours."
     takeout_to "$disk" || die "no takeout was made; see $LOG"
     takeout_report
+}
+
+# Take the doubtful takeouts on the attached disk for good ones.
+cmd_accept() {
+    lock
+    disk=$(attached_disk)
+    [ -n "$disk" ] || die "no backup disk is attached"
+    vol="$VOLUMES/$disk"
+    accepted=no
+    for _t in "$vol"/takeout-*/"$DOUBT"; do
+        [ -f "$_t" ] || continue
+        rm -f "$_t" || die "cannot write to $vol"
+        _t=${_t%/*}
+        log "${_t##*/} accepted as good"
+        echo "${_t##*/} counts as a good takeout now."
+        accepted=yes
+    done
+    [ "$accepted" = yes ] || echo "No takeout on $disk looks incomplete."
 }
 
 cmd_eject() {
@@ -723,7 +806,7 @@ If you can read it, mail works." || die "sending failed; see $LOG"
 usage() {
     cat <<EOF
 usage: proton-firesafe [run]
-       proton-firesafe takeout | eject | status | test-mail | version
+       proton-firesafe takeout | accept | eject | status | test-mail | version
        proton-firesafe init /Volumes/NAME
 EOF
 }
@@ -735,6 +818,7 @@ run)
     heartbeat
     ;;
 takeout) cmd_takeout ;;
+accept) cmd_accept ;;
 eject) cmd_eject ;;
 status) cmd_status ;;
 init)
