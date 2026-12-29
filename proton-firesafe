@@ -355,7 +355,11 @@ takeout_report() {
     if [ -n "$t_doubt" ]; then
         echo
         echo "It looks incomplete. $t_doubt"
-        [ -z "$t_good" ] || echo "So ${t_good##*/} will be kept until there is a better one."
+        if [ -n "$t_good" ]; then
+            echo "So ${t_good##*/} will be kept until there is a better one."
+        else
+            echo "There is no good takeout on $disk to fall back on."
+        fi
         echo "If nothing is wrong, say so with"
         echo
         echo "  proton-firesafe accept"

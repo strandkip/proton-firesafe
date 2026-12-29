@@ -26,6 +26,7 @@
 #   STUB_TAKEOUT=empty    export nothing, with no error
 #   STUB_TAKEOUT=fail     fail before writing the manifest
 #   STUB_TAKEOUT_FILES    how many files it says it exported (default 1000)
+#   STUB_TAKEOUT_BYTES    how many bytes it says they hold (default 102400)
 #   STUB_TAKEOUT_KB       size of the exported file, in KB (default 100)
 #   STUB_TAKEOUT_SECONDS  how long the takeout takes (default 0)
 echo "proton-drive $*" >>"${STUB_CALLS:-/dev/null}"
@@ -37,7 +38,7 @@ mkdir -p "$dir/my-files/docs"
 dd if=/dev/zero of="$dir/my-files/docs/secret-plans.pdf" bs=1024 count="${STUB_TAKEOUT_KB:-100}" 2>/dev/null
 echo "Downloaded my-files/docs/secret-plans.pdf"
 sleep "${STUB_TAKEOUT_SECONDS:-0}"
-failed=0 files=${STUB_TAKEOUT_FILES:-1000} bytes=102400
+failed=0 files=${STUB_TAKEOUT_FILES:-1000} bytes=${STUB_TAKEOUT_BYTES:-102400}
 case ${STUB_TAKEOUT:-ok} in
 fail)
     echo "Error: failed to download my-files/docs/secret-plans.pdf: session expired" >&2

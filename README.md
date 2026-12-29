@@ -137,8 +137,9 @@ file as code, so only root should be able to change them. The state and
 log directories belong to you, because the agent runs as you, and
 what it writes there and on the disks is readable by you alone; `make
 install` finds out who you are from doas or sudo. Set `MAILTO`, which
-starts empty, to your own address in the config file, with `doas vi /usr/local/etc/proton-firesafe.conf`;
-everything else has sensible defaults, described in `proton-firesafe(1)`.
+starts empty, to your own address in the config file, with
+`doas vi /usr/local/etc/proton-firesafe.conf`; everything else has
+sensible defaults, described in `proton-firesafe(1)`.
 
 To install elsewhere, give every make command the same `PREFIX`, and
 `LOCALSTATEDIR` for the state and logs, such as `PREFIX=/opt/firesafe`.

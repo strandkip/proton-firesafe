@@ -548,6 +548,25 @@ quietly day 24 takeout
 check "a good takeout has no doubt about it" \
     refute test -e "$V/Firesafe-A/$(stamp_of_day 24)/.proton-firesafe-doubt"
 
+fresh "a takeout with every file but little in them"
+new_disk Firesafe-A
+plug Firesafe-A
+day 0
+mark
+with STUB_TAKEOUT_BYTES=51200 day 7
+expect_mail "half the bytes is not too few" "takeout to Firesafe-A finished"
+mark
+with STUB_TAKEOUT_BYTES=25599 day 14
+expect_mail "less than half is" "takeout to Firesafe-A looks incomplete"
+
+fresh "a first takeout that looks incomplete"
+new_disk Firesafe-A
+plug Firesafe-A
+mark
+with STUB_TAKEOUT=mostly day 0
+check "says that there is nothing to fall back on" \
+    mail_says "no good takeout on Firesafe-A to fall back on"
+
 fresh "a smaller takeout that is right"
 echo 'KEEP_TAKEOUTS=1' >>"$PROTON_FIRESAFE_CONFIG"
 new_disk Firesafe-A
